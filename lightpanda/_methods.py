@@ -45,12 +45,13 @@ class SessionMethods:
             presets: Also ask every preset in the same call, each answered under its own name beside the questions. Needs the object form.
         """
         return self.call("classify", questions=questions, selector=selector, presets=presets)
-    def click(self, *, selector: str | None = None, backend_node_id: int | None = None) -> PageResult:
+    def click(self, *, selector: str | None = None, backend_node_id: int | None = None, wait_for_popup: bool | None = None) -> PageResult:
         """Click on an interactive element. Provide either a CSS selector (preferred for reproducibility) or a backendNodeId. Returns the current page URL and title after the click.
 
         Args:
             selector: CSS selector of the element to click. Preferred over backendNodeId.
             backend_node_id: The backend node ID of the element to click.
+            wait_for_popup: Set false only on known pages where delayed popups can be ignored. Synchronous popups are still followed.
 
         Returns:
             PageResult: The sentence above, with these attributes (None when absent):
@@ -59,18 +60,19 @@ class SessionMethods:
             - `http_status`: Response status of that page's own document. Absent when no response has arrived. 4xx/5xx means an error page, not the content.
             - `title`: Document title. Empty or absent when the page has none.
         """
-        return self.call("click", selector=selector, backend_node_id=backend_node_id)
+        return self.call("click", selector=selector, backend_node_id=backend_node_id, wait_for_popup=wait_for_popup)
     def console_logs(self) -> Any:
         """Get buffered console.log/warn/error messages from the current page. Returns all messages since last call and clears the buffer."""
         return self.call("consoleLogs")
-    def detect_forms(self, *, url: str | None = None, timeout: int | None = None) -> Any:
-        """List the forms on the page as JSON: each form's `backendNodeId`, `action`, `method` and `fields`, where each field has `backendNodeId`, `tagName`, `name`, `inputType`, `required`, `disabled`, and when present `value`, `placeholder` and select `options`. Use it before filling a form to see every field it expects. It returns no CSS selectors; get one per field with `nodeDetails` so the fill calls stay replayable. If a url is provided, it navigates there first.
+    def detect_forms(self, *, url: str | None = None, timeout: int | None = None, include_validation: bool | None = None) -> Any:
+        """List the forms on the page as JSON: each form's `backendNodeId`, `action`, `method` and `fields`, where each field has `backendNodeId`, `tagName`, `name`, `inputType`, `required`, `disabled`, and when present `value`, `placeholder` and select `options`. Use it before filling a form to see every field it expects. Pass `includeValidation` to also get each field's `validationMessage`, e.g. when a submit stays on the same page. It returns no CSS selectors; get one per field with `nodeDetails` so the fill calls stay replayable. If a url is provided, it navigates there first.
 
         Args:
             url: Optional URL to navigate to before processing. An empty string is treated as omitted.
             timeout: Optional timeout in milliseconds. Defaults to 10000.
+            include_validation: Include non-empty validationMessage. Custom password messages use a generic error. Defaults to false.
         """
-        return self.call("detectForms", url=url, timeout=timeout)
+        return self.call("detectForms", url=url, timeout=timeout, include_validation=include_validation)
     def download(self, *, url: str, path: str) -> Any:
         """Fetch a URL and save the response body to a local file, sending the session's cookies so authenticated sites work. The way to get a binary or large document (PDF, spreadsheet, archive) out of the browser. Nothing is saved unless the status is 200-203 (like Chrome), and a failed download leaves an existing file at `path` untouched. Requires a loaded page — it fails before the first `goto`.
 
@@ -85,7 +87,7 @@ class SessionMethods:
         Args:
             script: JavaScript run in the page context. A bare trailing expression, or `return` with top-level `await`, is the result.
             url: Optional URL to navigate to before evaluating. An empty string is treated as omitted.
-            timeout: Optional timeout in milliseconds. Defaults to 10000.
+            timeout: Optional timeout in milliseconds for the navigation to `url`; it does not bound the script. Defaults to 10000.
             save: Optional bridge-store key. The evaluate's return value is stored under this name and re-exposed as `lp.<name>` to subsequent evaluates. Objects, arrays, and strings are serialized automatically — no JSON.stringify needed.
         """
         return self.call("evaluate", script=script, url=url, timeout=timeout, save=save)
@@ -261,13 +263,14 @@ class SessionMethods:
             follow: Id from a previous popups call. Makes that window current for subsequent tool calls.
         """
         return self.call("popups", follow=follow)
-    def press(self, *, key: str, selector: str | None = None, backend_node_id: int | None = None) -> PageResult:
+    def press(self, *, key: str, selector: str | None = None, backend_node_id: int | None = None, wait_for_popup: bool | None = None) -> PageResult:
         """Press a keyboard key, dispatching keydown and keyup events. Use key names like 'Enter', 'Tab', 'Escape', 'ArrowDown', 'Backspace', or single characters like 'a', '1'. Common shorthand is normalized: 'enter'/'return' → 'Enter', 'esc' → 'Escape', 'up'/'down'/'left'/'right' → 'Arrow*', 'space' → ' '. Pressing 'Enter' on a form input or submit button triggers implicit form submission.
 
         Args:
             key: The key to press (e.g. 'Enter', 'Tab', 'a').
             selector: Optional CSS selector of the element to target. Preferred over backendNodeId.
-            backend_node_id: Optional backend node ID of the element to target. Defaults to the document when neither selector nor backendNodeId is provided; 0 is treated as omitted.
+            backend_node_id: Optional backend node ID of the element to target. Defaults to the focused element (document.activeElement) when neither selector nor backendNodeId is provided; 0 is treated as omitted.
+            wait_for_popup: Set false only on known pages where delayed popups can be ignored. Synchronous popups are still followed.
 
         Returns:
             PageResult: The sentence above, with these attributes (None when absent):
@@ -276,7 +279,7 @@ class SessionMethods:
             - `http_status`: Response status of that page's own document. Absent when no response has arrived. 4xx/5xx means an error page, not the content.
             - `title`: Document title. Empty or absent when the page has none.
         """
-        return self.call("press", key=key, selector=selector, backend_node_id=backend_node_id)
+        return self.call("press", key=key, selector=selector, backend_node_id=backend_node_id, wait_for_popup=wait_for_popup)
     def run(self, *, script: str | None = None, path: str | None = None, timeout: int | None = None) -> Any:
         """Run a Lightpanda agent script in this session, as `lightpanda run` does, and return its console output followed by the value it returns. Pass the source as `script`, or the `path` of a file `save` wrote. The script drives pages through `const page = new Page(); await page.goto(url);` and the builtins as methods on `page`; `$LP_*` placeholders are resolved. To read several URLs, make one `new Page()` per URL and `await Promise.all(pages.map((p, i) => p.goto(urls[i])))` so they load in parallel, then read each with `page.extract` or `await page.evaluate`. Pages the script opens are closed when it ends; cookies and storage stay in the session, so a login carries over to the next call. Script variables do not carry over. A thrown error, a failed step or the timeout ends the script and is reported as an error after the output so far.
 
@@ -286,19 +289,20 @@ class SessionMethods:
             timeout: Optional. Milliseconds before the script is stopped and reported as an error with its output so far. At least 1; defaults to 60000.
         """
         return self.call("run", script=script, path=path, timeout=timeout)
-    def screenshot(self, *, path: str | None = None, selector: str | None = None, backend_node_id: int | None = None, full_page: bool | None = None, strip: dict | None = None, url: str | None = None, timeout: int | None = None) -> Any:
-        """Render the page, or one node, as a PNG: the text layout Lightpanda computes, not a pixel-accurate browser rendering (no images, fonts or CSS colours). With `path`, writes the file at full size and returns its location; without it, returns the image inline where the client can display one, at most 1280px wide and 4096px tall. Use it to see spatial layout; read content with `markdown`/`tree`.
+    def screenshot(self, *, path: str | None = None, selector: str | None = None, backend_node_id: int | None = None, full_page: bool | None = None, mode: str | None = None, strip: dict | None = None, url: str | None = None, timeout: int | None = None) -> Any:
+        """Render the page, or one node, as a PNG. Not a pixel-accurate browser rendering (no images, fonts or CSS colours). Mode `reader` (default) flows the text into one readable column; mode `layout` outlines every box where the page's layout places it, with its text, at the coordinates clicks and hit-testing use. With `path`, writes the file at full size and returns its location; without it, returns the image inline where the client can display one, at most 1280px wide and 4096px tall. Use it to see spatial layout; read content with `markdown`/`tree`.
 
         Args:
             path: Optional relative path (no '..' segments) to write the PNG to. Created or overwritten. Without it the image is returned inline, which needs a client that can display images.
             selector: Optional CSS selector. When set, render only that element.
             backend_node_id: Optional backend node ID. When set, render only that node. 0 is treated as omitted.
             full_page: Render the whole content height instead of one viewport. Defaults to false.
+            mode: Optional. `reader` (default): the text in one readable column. `layout`: boxes where the page's layout places them.
             strip: Optional. Omit element groups from the render; same groups as the html tool's strip (`js`, `css`, `ui`, `invisible`, `shell`, `clutter`).
             url: Optional URL to navigate to before rendering. An empty string is treated as omitted.
             timeout: Optional timeout in milliseconds. Defaults to 10000.
         """
-        return self.call("screenshot", path=path, selector=selector, backend_node_id=backend_node_id, full_page=full_page, strip=strip, url=url, timeout=timeout)
+        return self.call("screenshot", path=path, selector=selector, backend_node_id=backend_node_id, full_page=full_page, mode=mode, strip=strip, url=url, timeout=timeout)
     def scroll(self, *, selector: str | None = None, backend_node_id: int | None = None, x: int | None = None, y: int | None = None) -> PageResult:
         """Scroll the window, or an element's scroll container, to an absolute position; an omitted axis keeps its current offset. Target an element with a CSS selector (preferred for reproducibility) or a backendNodeId; omit both to scroll the window. Page scripts receive a `scroll` event, so content that loads on scroll (infinite feeds, lazy lists) may appear: read the page again afterwards, with `waitForState` if it is still loading. Returns the final scroll position and the current page URL and title.
 
@@ -405,8 +409,11 @@ class ElementMethods:
     def call(self, tool: str, **kwargs: Any) -> Any:
         raise NotImplementedError
 
-    def click(self) -> PageResult:
+    def click(self, *, wait_for_popup: bool | None = None) -> PageResult:
         """Click on an interactive element. Provide either a CSS selector (preferred for reproducibility) or a backendNodeId. Returns the current page URL and title after the click.
+
+        Args:
+            wait_for_popup: Set false only on known pages where delayed popups can be ignored. Synchronous popups are still followed.
 
         Returns:
             PageResult: The sentence above, with these attributes (None when absent):
@@ -415,7 +422,7 @@ class ElementMethods:
             - `http_status`: Response status of that page's own document. Absent when no response has arrived. 4xx/5xx means an error page, not the content.
             - `title`: Document title. Empty or absent when the page has none.
         """
-        return self.call("click")
+        return self.call("click", wait_for_popup=wait_for_popup)
     def fill(self, *, value: str) -> PageResult:
         """Fill text into an input element. Provide either a CSS selector (preferred for reproducibility) or a backendNodeId.
 
@@ -461,11 +468,12 @@ class ElementMethods:
     def node_details(self) -> Any:
         """Details for a node by backendNodeId: a ready-to-use CSS `selector` that resolves to the node (the first match, as click/fill resolve it), plus tag, role, name, interactivity, disabled, value, input type, placeholder, href, id, class, checked, select options. The canonical way to turn a tree backendNodeId into a CSS selector."""
         return self.call("nodeDetails")
-    def press(self, *, key: str) -> PageResult:
+    def press(self, *, key: str, wait_for_popup: bool | None = None) -> PageResult:
         """Press a keyboard key, dispatching keydown and keyup events. Use key names like 'Enter', 'Tab', 'Escape', 'ArrowDown', 'Backspace', or single characters like 'a', '1'. Common shorthand is normalized: 'enter'/'return' → 'Enter', 'esc' → 'Escape', 'up'/'down'/'left'/'right' → 'Arrow*', 'space' → ' '. Pressing 'Enter' on a form input or submit button triggers implicit form submission.
 
         Args:
             key: The key to press (e.g. 'Enter', 'Tab', 'a').
+            wait_for_popup: Set false only on known pages where delayed popups can be ignored. Synchronous popups are still followed.
 
         Returns:
             PageResult: The sentence above, with these attributes (None when absent):
@@ -474,16 +482,17 @@ class ElementMethods:
             - `http_status`: Response status of that page's own document. Absent when no response has arrived. 4xx/5xx means an error page, not the content.
             - `title`: Document title. Empty or absent when the page has none.
         """
-        return self.call("press", key=key)
-    def screenshot(self, *, path: str | None = None, full_page: bool | None = None, strip: dict | None = None) -> Any:
-        """Render the page, or one node, as a PNG: the text layout Lightpanda computes, not a pixel-accurate browser rendering (no images, fonts or CSS colours). With `path`, writes the file at full size and returns its location; without it, returns the image inline where the client can display one, at most 1280px wide and 4096px tall. Use it to see spatial layout; read content with `markdown`/`tree`.
+        return self.call("press", key=key, wait_for_popup=wait_for_popup)
+    def screenshot(self, *, path: str | None = None, full_page: bool | None = None, mode: str | None = None, strip: dict | None = None) -> Any:
+        """Render the page, or one node, as a PNG. Not a pixel-accurate browser rendering (no images, fonts or CSS colours). Mode `reader` (default) flows the text into one readable column; mode `layout` outlines every box where the page's layout places it, with its text, at the coordinates clicks and hit-testing use. With `path`, writes the file at full size and returns its location; without it, returns the image inline where the client can display one, at most 1280px wide and 4096px tall. Use it to see spatial layout; read content with `markdown`/`tree`.
 
         Args:
             path: Optional relative path (no '..' segments) to write the PNG to. Created or overwritten. Without it the image is returned inline, which needs a client that can display images.
             full_page: Render the whole content height instead of one viewport. Defaults to false.
+            mode: Optional. `reader` (default): the text in one readable column. `layout`: boxes where the page's layout places them.
             strip: Optional. Omit element groups from the render; same groups as the html tool's strip (`js`, `css`, `ui`, `invisible`, `shell`, `clutter`).
         """
-        return self.call("screenshot", path=path, full_page=full_page, strip=strip)
+        return self.call("screenshot", path=path, full_page=full_page, mode=mode, strip=strip)
     def scroll(self, *, x: int | None = None, y: int | None = None) -> PageResult:
         """Scroll the window, or an element's scroll container, to an absolute position; an omitted axis keeps its current offset. Target an element with a CSS selector (preferred for reproducibility) or a backendNodeId; omit both to scroll the window. Page scripts receive a `scroll` event, so content that loads on scroll (infinite feeds, lazy lists) may appear: read the page again afterwards, with `waitForState` if it is still loading. Returns the final scroll position and the current page URL and title.
 
@@ -566,12 +575,13 @@ class AsyncSessionMethods:
             presets: Also ask every preset in the same call, each answered under its own name beside the questions. Needs the object form.
         """
         return await self.call("classify", questions=questions, selector=selector, presets=presets)
-    async def click(self, *, selector: str | None = None, backend_node_id: int | None = None) -> PageResult:
+    async def click(self, *, selector: str | None = None, backend_node_id: int | None = None, wait_for_popup: bool | None = None) -> PageResult:
         """Click on an interactive element. Provide either a CSS selector (preferred for reproducibility) or a backendNodeId. Returns the current page URL and title after the click.
 
         Args:
             selector: CSS selector of the element to click. Preferred over backendNodeId.
             backend_node_id: The backend node ID of the element to click.
+            wait_for_popup: Set false only on known pages where delayed popups can be ignored. Synchronous popups are still followed.
 
         Returns:
             PageResult: The sentence above, with these attributes (None when absent):
@@ -580,18 +590,19 @@ class AsyncSessionMethods:
             - `http_status`: Response status of that page's own document. Absent when no response has arrived. 4xx/5xx means an error page, not the content.
             - `title`: Document title. Empty or absent when the page has none.
         """
-        return await self.call("click", selector=selector, backend_node_id=backend_node_id)
+        return await self.call("click", selector=selector, backend_node_id=backend_node_id, wait_for_popup=wait_for_popup)
     async def console_logs(self) -> Any:
         """Get buffered console.log/warn/error messages from the current page. Returns all messages since last call and clears the buffer."""
         return await self.call("consoleLogs")
-    async def detect_forms(self, *, url: str | None = None, timeout: int | None = None) -> Any:
-        """List the forms on the page as JSON: each form's `backendNodeId`, `action`, `method` and `fields`, where each field has `backendNodeId`, `tagName`, `name`, `inputType`, `required`, `disabled`, and when present `value`, `placeholder` and select `options`. Use it before filling a form to see every field it expects. It returns no CSS selectors; get one per field with `nodeDetails` so the fill calls stay replayable. If a url is provided, it navigates there first.
+    async def detect_forms(self, *, url: str | None = None, timeout: int | None = None, include_validation: bool | None = None) -> Any:
+        """List the forms on the page as JSON: each form's `backendNodeId`, `action`, `method` and `fields`, where each field has `backendNodeId`, `tagName`, `name`, `inputType`, `required`, `disabled`, and when present `value`, `placeholder` and select `options`. Use it before filling a form to see every field it expects. Pass `includeValidation` to also get each field's `validationMessage`, e.g. when a submit stays on the same page. It returns no CSS selectors; get one per field with `nodeDetails` so the fill calls stay replayable. If a url is provided, it navigates there first.
 
         Args:
             url: Optional URL to navigate to before processing. An empty string is treated as omitted.
             timeout: Optional timeout in milliseconds. Defaults to 10000.
+            include_validation: Include non-empty validationMessage. Custom password messages use a generic error. Defaults to false.
         """
-        return await self.call("detectForms", url=url, timeout=timeout)
+        return await self.call("detectForms", url=url, timeout=timeout, include_validation=include_validation)
     async def download(self, *, url: str, path: str) -> Any:
         """Fetch a URL and save the response body to a local file, sending the session's cookies so authenticated sites work. The way to get a binary or large document (PDF, spreadsheet, archive) out of the browser. Nothing is saved unless the status is 200-203 (like Chrome), and a failed download leaves an existing file at `path` untouched. Requires a loaded page — it fails before the first `goto`.
 
@@ -606,7 +617,7 @@ class AsyncSessionMethods:
         Args:
             script: JavaScript run in the page context. A bare trailing expression, or `return` with top-level `await`, is the result.
             url: Optional URL to navigate to before evaluating. An empty string is treated as omitted.
-            timeout: Optional timeout in milliseconds. Defaults to 10000.
+            timeout: Optional timeout in milliseconds for the navigation to `url`; it does not bound the script. Defaults to 10000.
             save: Optional bridge-store key. The evaluate's return value is stored under this name and re-exposed as `lp.<name>` to subsequent evaluates. Objects, arrays, and strings are serialized automatically — no JSON.stringify needed.
         """
         return await self.call("evaluate", script=script, url=url, timeout=timeout, save=save)
@@ -782,13 +793,14 @@ class AsyncSessionMethods:
             follow: Id from a previous popups call. Makes that window current for subsequent tool calls.
         """
         return await self.call("popups", follow=follow)
-    async def press(self, *, key: str, selector: str | None = None, backend_node_id: int | None = None) -> PageResult:
+    async def press(self, *, key: str, selector: str | None = None, backend_node_id: int | None = None, wait_for_popup: bool | None = None) -> PageResult:
         """Press a keyboard key, dispatching keydown and keyup events. Use key names like 'Enter', 'Tab', 'Escape', 'ArrowDown', 'Backspace', or single characters like 'a', '1'. Common shorthand is normalized: 'enter'/'return' → 'Enter', 'esc' → 'Escape', 'up'/'down'/'left'/'right' → 'Arrow*', 'space' → ' '. Pressing 'Enter' on a form input or submit button triggers implicit form submission.
 
         Args:
             key: The key to press (e.g. 'Enter', 'Tab', 'a').
             selector: Optional CSS selector of the element to target. Preferred over backendNodeId.
-            backend_node_id: Optional backend node ID of the element to target. Defaults to the document when neither selector nor backendNodeId is provided; 0 is treated as omitted.
+            backend_node_id: Optional backend node ID of the element to target. Defaults to the focused element (document.activeElement) when neither selector nor backendNodeId is provided; 0 is treated as omitted.
+            wait_for_popup: Set false only on known pages where delayed popups can be ignored. Synchronous popups are still followed.
 
         Returns:
             PageResult: The sentence above, with these attributes (None when absent):
@@ -797,7 +809,7 @@ class AsyncSessionMethods:
             - `http_status`: Response status of that page's own document. Absent when no response has arrived. 4xx/5xx means an error page, not the content.
             - `title`: Document title. Empty or absent when the page has none.
         """
-        return await self.call("press", key=key, selector=selector, backend_node_id=backend_node_id)
+        return await self.call("press", key=key, selector=selector, backend_node_id=backend_node_id, wait_for_popup=wait_for_popup)
     async def run(self, *, script: str | None = None, path: str | None = None, timeout: int | None = None) -> Any:
         """Run a Lightpanda agent script in this session, as `lightpanda run` does, and return its console output followed by the value it returns. Pass the source as `script`, or the `path` of a file `save` wrote. The script drives pages through `const page = new Page(); await page.goto(url);` and the builtins as methods on `page`; `$LP_*` placeholders are resolved. To read several URLs, make one `new Page()` per URL and `await Promise.all(pages.map((p, i) => p.goto(urls[i])))` so they load in parallel, then read each with `page.extract` or `await page.evaluate`. Pages the script opens are closed when it ends; cookies and storage stay in the session, so a login carries over to the next call. Script variables do not carry over. A thrown error, a failed step or the timeout ends the script and is reported as an error after the output so far.
 
@@ -807,19 +819,20 @@ class AsyncSessionMethods:
             timeout: Optional. Milliseconds before the script is stopped and reported as an error with its output so far. At least 1; defaults to 60000.
         """
         return await self.call("run", script=script, path=path, timeout=timeout)
-    async def screenshot(self, *, path: str | None = None, selector: str | None = None, backend_node_id: int | None = None, full_page: bool | None = None, strip: dict | None = None, url: str | None = None, timeout: int | None = None) -> Any:
-        """Render the page, or one node, as a PNG: the text layout Lightpanda computes, not a pixel-accurate browser rendering (no images, fonts or CSS colours). With `path`, writes the file at full size and returns its location; without it, returns the image inline where the client can display one, at most 1280px wide and 4096px tall. Use it to see spatial layout; read content with `markdown`/`tree`.
+    async def screenshot(self, *, path: str | None = None, selector: str | None = None, backend_node_id: int | None = None, full_page: bool | None = None, mode: str | None = None, strip: dict | None = None, url: str | None = None, timeout: int | None = None) -> Any:
+        """Render the page, or one node, as a PNG. Not a pixel-accurate browser rendering (no images, fonts or CSS colours). Mode `reader` (default) flows the text into one readable column; mode `layout` outlines every box where the page's layout places it, with its text, at the coordinates clicks and hit-testing use. With `path`, writes the file at full size and returns its location; without it, returns the image inline where the client can display one, at most 1280px wide and 4096px tall. Use it to see spatial layout; read content with `markdown`/`tree`.
 
         Args:
             path: Optional relative path (no '..' segments) to write the PNG to. Created or overwritten. Without it the image is returned inline, which needs a client that can display images.
             selector: Optional CSS selector. When set, render only that element.
             backend_node_id: Optional backend node ID. When set, render only that node. 0 is treated as omitted.
             full_page: Render the whole content height instead of one viewport. Defaults to false.
+            mode: Optional. `reader` (default): the text in one readable column. `layout`: boxes where the page's layout places them.
             strip: Optional. Omit element groups from the render; same groups as the html tool's strip (`js`, `css`, `ui`, `invisible`, `shell`, `clutter`).
             url: Optional URL to navigate to before rendering. An empty string is treated as omitted.
             timeout: Optional timeout in milliseconds. Defaults to 10000.
         """
-        return await self.call("screenshot", path=path, selector=selector, backend_node_id=backend_node_id, full_page=full_page, strip=strip, url=url, timeout=timeout)
+        return await self.call("screenshot", path=path, selector=selector, backend_node_id=backend_node_id, full_page=full_page, mode=mode, strip=strip, url=url, timeout=timeout)
     async def scroll(self, *, selector: str | None = None, backend_node_id: int | None = None, x: int | None = None, y: int | None = None) -> PageResult:
         """Scroll the window, or an element's scroll container, to an absolute position; an omitted axis keeps its current offset. Target an element with a CSS selector (preferred for reproducibility) or a backendNodeId; omit both to scroll the window. Page scripts receive a `scroll` event, so content that loads on scroll (infinite feeds, lazy lists) may appear: read the page again afterwards, with `waitForState` if it is still loading. Returns the final scroll position and the current page URL and title.
 
@@ -926,8 +939,11 @@ class AsyncElementMethods:
     async def call(self, tool: str, **kwargs: Any) -> Any:
         raise NotImplementedError
 
-    async def click(self) -> PageResult:
+    async def click(self, *, wait_for_popup: bool | None = None) -> PageResult:
         """Click on an interactive element. Provide either a CSS selector (preferred for reproducibility) or a backendNodeId. Returns the current page URL and title after the click.
+
+        Args:
+            wait_for_popup: Set false only on known pages where delayed popups can be ignored. Synchronous popups are still followed.
 
         Returns:
             PageResult: The sentence above, with these attributes (None when absent):
@@ -936,7 +952,7 @@ class AsyncElementMethods:
             - `http_status`: Response status of that page's own document. Absent when no response has arrived. 4xx/5xx means an error page, not the content.
             - `title`: Document title. Empty or absent when the page has none.
         """
-        return await self.call("click")
+        return await self.call("click", wait_for_popup=wait_for_popup)
     async def fill(self, *, value: str) -> PageResult:
         """Fill text into an input element. Provide either a CSS selector (preferred for reproducibility) or a backendNodeId.
 
@@ -982,11 +998,12 @@ class AsyncElementMethods:
     async def node_details(self) -> Any:
         """Details for a node by backendNodeId: a ready-to-use CSS `selector` that resolves to the node (the first match, as click/fill resolve it), plus tag, role, name, interactivity, disabled, value, input type, placeholder, href, id, class, checked, select options. The canonical way to turn a tree backendNodeId into a CSS selector."""
         return await self.call("nodeDetails")
-    async def press(self, *, key: str) -> PageResult:
+    async def press(self, *, key: str, wait_for_popup: bool | None = None) -> PageResult:
         """Press a keyboard key, dispatching keydown and keyup events. Use key names like 'Enter', 'Tab', 'Escape', 'ArrowDown', 'Backspace', or single characters like 'a', '1'. Common shorthand is normalized: 'enter'/'return' → 'Enter', 'esc' → 'Escape', 'up'/'down'/'left'/'right' → 'Arrow*', 'space' → ' '. Pressing 'Enter' on a form input or submit button triggers implicit form submission.
 
         Args:
             key: The key to press (e.g. 'Enter', 'Tab', 'a').
+            wait_for_popup: Set false only on known pages where delayed popups can be ignored. Synchronous popups are still followed.
 
         Returns:
             PageResult: The sentence above, with these attributes (None when absent):
@@ -995,16 +1012,17 @@ class AsyncElementMethods:
             - `http_status`: Response status of that page's own document. Absent when no response has arrived. 4xx/5xx means an error page, not the content.
             - `title`: Document title. Empty or absent when the page has none.
         """
-        return await self.call("press", key=key)
-    async def screenshot(self, *, path: str | None = None, full_page: bool | None = None, strip: dict | None = None) -> Any:
-        """Render the page, or one node, as a PNG: the text layout Lightpanda computes, not a pixel-accurate browser rendering (no images, fonts or CSS colours). With `path`, writes the file at full size and returns its location; without it, returns the image inline where the client can display one, at most 1280px wide and 4096px tall. Use it to see spatial layout; read content with `markdown`/`tree`.
+        return await self.call("press", key=key, wait_for_popup=wait_for_popup)
+    async def screenshot(self, *, path: str | None = None, full_page: bool | None = None, mode: str | None = None, strip: dict | None = None) -> Any:
+        """Render the page, or one node, as a PNG. Not a pixel-accurate browser rendering (no images, fonts or CSS colours). Mode `reader` (default) flows the text into one readable column; mode `layout` outlines every box where the page's layout places it, with its text, at the coordinates clicks and hit-testing use. With `path`, writes the file at full size and returns its location; without it, returns the image inline where the client can display one, at most 1280px wide and 4096px tall. Use it to see spatial layout; read content with `markdown`/`tree`.
 
         Args:
             path: Optional relative path (no '..' segments) to write the PNG to. Created or overwritten. Without it the image is returned inline, which needs a client that can display images.
             full_page: Render the whole content height instead of one viewport. Defaults to false.
+            mode: Optional. `reader` (default): the text in one readable column. `layout`: boxes where the page's layout places them.
             strip: Optional. Omit element groups from the render; same groups as the html tool's strip (`js`, `css`, `ui`, `invisible`, `shell`, `clutter`).
         """
-        return await self.call("screenshot", path=path, full_page=full_page, strip=strip)
+        return await self.call("screenshot", path=path, full_page=full_page, mode=mode, strip=strip)
     async def scroll(self, *, x: int | None = None, y: int | None = None) -> PageResult:
         """Scroll the window, or an element's scroll container, to an absolute position; an omitted axis keeps its current offset. Target an element with a CSS selector (preferred for reproducibility) or a backendNodeId; omit both to scroll the window. Page scripts receive a `scroll` event, so content that loads on scroll (infinite feeds, lazy lists) may appear: read the page again afterwards, with `waitForState` if it is still loading. Returns the final scroll position and the current page URL and title.
 
