@@ -27,6 +27,15 @@ from .errors import ScriptError, ToolError
 _SESSION_TOOLS = {"save", "session_new", "session_list", "session_close"}
 
 
+# A goto that landed on an error page or a bot challenge is an MCP error, but
+# here it returns the page: the caller reads `http_status` and decides.
+_PAGE_ERRORS = ("http_error", "blocked")
+
+
+def _error_code(result: dict) -> str | None:
+    return (result.get("_meta") or {}).get("io.lightpanda/errorCode")
+
+
 class PageResult(str):
     """What a navigation or action answered: a sentence that also carries fields.
 
@@ -304,7 +313,7 @@ class Session(SessionMethods):
         )
         content = result.get("content") or []
         text = "\n".join(part.get("text", "") for part in content if part.get("type") == "text")
-        if result.get("isError"):
+        if result.get("isError") and _error_code(result) not in _PAGE_ERRORS:
             raise ToolError(text or f"{name} failed")
         # Binary results (an inline screenshot) arrive as base64 image parts:
         # return the decoded bytes. Text results carrying JSON (extract, links,
